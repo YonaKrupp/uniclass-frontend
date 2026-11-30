@@ -51,7 +51,7 @@ export default function ProfileWizard({ email, token, record, onStepChange, onDo
         setAbout(String(details.gn02_presentYourSelf || ""));
         const fetchedPrice = parseInt(details.gn02_hourlyPayment ?? data.gn02_hourlyPayment, 10);
         if (!isNaN(fetchedPrice)) {
-          setPrice(Math.max(80, Math.min(150, Math.round(fetchedPrice / 10) * 10)));
+          setPrice(Math.max(60, Math.min(150, Math.round(fetchedPrice / 5) * 5)));
         }
         const picture = data.profilePicture || data.ProfilePicture || details.profilePicture || "";
         if (picture) setPicturePreview(picture.startsWith("data:") ? picture : `data:image/jpeg;base64,${picture}`);

@@ -256,24 +256,26 @@ export default function TeacherResults() {
                 const ratingsCount = validRatings.length;
                 const ratingsSum = validRatings.reduce((sum, r) => sum + getRatingValue(r), 0);
                 const avgRating = ratingsCount > 0 ? ratingsSum / ratingsCount : null;
+                // תאריך אימות המורה — כשיש ערך (ולא NULL) המורה מוצג כמאומת
+                const verifiedRaw = (t.Gn02_verified_date ?? t.gn02_verified_date ?? "").toString().trim();
+                const isVerified = Boolean(verifiedRaw) && !/^(null|undefined)$/i.test(verifiedRaw);
 
                 return (
                   <div
                     key={`${email}-${i}`}
-                    className="w-full px-4 py-4 rounded-xl border border-border bg-background space-y-3 relative"
+                    className={`w-full px-4 py-4 rounded-xl border space-y-3 relative overflow-hidden ${
+                      isVerified
+                        ? "bg-background border-primary ring-1 ring-primary/30 shadow-lg shadow-primary/25"
+                        : "bg-background border-border"
+                    }`}
                   >
-                    {/* Rating badge - top-left corner */}
-                    {avgRating !== null && Number.isFinite(avgRating) && (
-                      <div
-                        className="absolute top-2 left-2 flex items-center gap-1 bg-yellow-500/10 border border-yellow-500/30 rounded-full px-2.5 py-1"
-                        title={`חישוב: סכום ${ratingsSum.toFixed(2)} ÷ ${ratingsCount} דירוגים = ${avgRating.toFixed(2)}`}
-                      >
-                        <Star className="w-3.5 h-3.5 text-yellow-500 fill-yellow-500" />
-                        <span className="text-xs font-heading font-semibold text-foreground">{avgRating.toFixed(2)}</span>
-                        <span className="text-xs font-body text-muted-foreground">({ratingsCount})</span>
+                    {isVerified && (
+                      <div className="pointer-events-none absolute top-0 left-0 w-28 h-28 overflow-hidden" aria-hidden="true">
+                        <span className="absolute top-[22px] -left-[34px] -rotate-45 bg-purple-500 text-white text-[11px] font-heading font-bold px-9 py-1 shadow-sm whitespace-nowrap">
+                          סטודנט מאומת
+                        </span>
                       </div>
                     )}
-
                     {/* Header row: avatar + name */}
                     <div className="flex items-center gap-3">
                       <TeacherAvatar pictureData={pictureData} />
@@ -308,7 +310,20 @@ export default function TeacherResults() {
                     </div>
 
                     {/* Action buttons */}
-                    <div className="pt-1 flex flex-col sm:flex-row gap-2">
+                    <div className="pt-1 space-y-2">
+                    {avgRating !== null && Number.isFinite(avgRating) && (
+                      <div className="flex justify-end">
+                        <div
+                          className="flex items-center gap-1 bg-yellow-500/10 border border-yellow-500/30 rounded-full px-2.5 py-1"
+                          title={`חישוב: סכום ${ratingsSum.toFixed(2)} ÷ ${ratingsCount} דירוגים = ${avgRating.toFixed(2)}`}
+                        >
+                          <Star className="w-3.5 h-3.5 text-yellow-500 fill-yellow-500" />
+                          <span className="text-xs font-heading font-semibold text-foreground">{avgRating.toFixed(2)}</span>
+                          <span className="text-xs font-body text-muted-foreground">({ratingsCount})</span>
+                        </div>
+                      </div>
+                    )}
+                    <div className="flex flex-col sm:flex-row gap-2">
                       <Button
                         onClick={() => navigate(`/student-schedule?teacherEmail=${encodeURIComponent(email)}&subjectId=${encodeURIComponent(subjectId)}&subjectName=${encodeURIComponent(subjectName)}&studentEmail=${encodeURIComponent(studentEmail)}`)}
                         className="flex-1"
@@ -326,6 +341,7 @@ export default function TeacherResults() {
                         <MessageCircle className="w-4 h-4 ml-2" />
                         צ'אט
                       </Button>
+                    </div>
                     </div>
 
                     {/* Ratings */}

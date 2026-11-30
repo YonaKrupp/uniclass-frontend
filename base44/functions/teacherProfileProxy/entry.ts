@@ -2,7 +2,7 @@ import { getApiBase } from '../../shared/apiBase.ts';
 import { requireUser, forbidden, isOwnerOrAdmin } from '../../shared/requireUser.ts';
 import { isAdminEmail } from '../../shared/adminAuth.ts';
 import { stripSensitiveFields } from '../../shared/redact.ts';
-import { validateDocument } from '../../shared/fileValidation.ts';
+import { validateDocument, validateImage } from '../../shared/fileValidation.ts';
 
 // Search recursively for any field that looks like document data (base64 / data URL)
 // Returns the value of the first match, or null
@@ -128,6 +128,7 @@ Deno.serve(async (req) => {
       'removeTeacherSubject',
       'set_Verified_document',
       'select_Verified_document',
+      'set_documentary_picture',
     ];
     const studentActions = ['getRating', 'setRating'];
 
@@ -192,10 +193,10 @@ Deno.serve(async (req) => {
 
     if (action === 'updateHourlyPayment') {
       let { gn02Seq, hourlyPayment } = body;
-      // Parse to int and validate range (80–200 in steps of 10)
+      // Parse to int and validate range (60–200 in steps of 5)
       const parsed = parseInt(hourlyPayment, 10);
-      if (isNaN(parsed) || parsed < 80 || parsed > 200 || (parsed % 10) !== 0) {
-        return Response.json({ error: 'סכום לא תקין — חייב להיות בין 80 ל־200 בקפיצות של 10', _status: 400 });
+      if (isNaN(parsed) || parsed < 60 || parsed > 200 || (parsed % 5) !== 0) {
+        return Response.json({ error: 'סכום לא תקין — חייב להיות בין 60 ל־200 בקפיצות של 5', _status: 400 });
       }
       hourlyPayment = parsed;
       console.log('[teacherProfileProxy] updateHourlyPayment: gn02Seq=', gn02Seq, 'hourlyPayment=', hourlyPayment);
@@ -402,6 +403,51 @@ Deno.serve(async (req) => {
         return Response.json({ error: errMsg, _status: apiRes.status });
       }
       return Response.json({ ...data, _status: apiRes.status });
+    }
+
+    // העלאת תעודת סטודנט/ית של המורה (SetDocumentaryPicture)
+    if (action === 'set_documentary_picture') {
+      const { teacherEmail: docEmail, pictureData } = body;
+      if (!docEmail) {
+        return Response.json({ error: 'חסר אימייל מורה', _status: 400 });
+      }
+      // pictureData === null/ריק = מחיקת התעודה (שליחת null ל-API).
+      const isClearing = pictureData === null || pictureData === undefined || pictureData === '';
+      let payloadBase64: string | null = null;
+      if (!isClearing) {
+        // ולידציה בשרת: JPG/PNG/WEBP בלבד, לפי תוכן הקובץ, ועד 3MB.
+        const check = validateImage(pictureData);
+        if (!check.ok) {
+          console.warn('[teacherProfileProxy] rejected documentary picture for', docEmail, '-', check.error);
+          return Response.json({ error: check.error, _status: 400 });
+        }
+        payloadBase64 = check.base64;
+      }
+      const sendDoc = (payload: string | null) => fetch(`${API_BASE}/api/Teacher/SetDocumentaryPicture`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'ngrok-skip-browser-warning': 'true',
+        },
+        body: JSON.stringify({ email: docEmail, pictureData: payload }),
+      });
+      let docRes = await sendDoc(payloadBase64);
+      let docText = await docRes.text();
+      // מחיקת התעודה: אם ה-API דוחה null, מנסים שוב עם מחרוזת ריקה.
+      if (isClearing && !docRes.ok) {
+        console.log('[teacherProfileProxy] null clear rejected:', docRes.status, '- retrying with empty string');
+        docRes = await sendDoc('');
+        docText = await docRes.text();
+      }
+      console.log('[teacherProfileProxy] SetDocumentaryPicture status:', docRes.status, 'response:', docText);
+      let docData;
+      try { docData = JSON.parse(docText); } catch { docData = { message: docText }; }
+      if (!docRes.ok) {
+        const errMsg = docData?.message || docData?.error || docData?.title || docText || `שגיאה בהעלאת תעודה (סטטוס ${docRes.status})`;
+        return Response.json({ error: errMsg, _status: docRes.status });
+      }
+      return Response.json({ ...docData, _status: docRes.status });
     }
 
     // GET profile

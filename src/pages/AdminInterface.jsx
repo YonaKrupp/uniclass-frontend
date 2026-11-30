@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { Shield, Loader2, Calendar, Users, MessageSquare, ChevronDown, ChevronUp, RefreshCw, Banknote } from "lucide-react";
 import PageLogo from "@/components/PageLogo";
+import VerifiedTeachersList from "@/components/admin/VerifiedTeachersList";
 import { base44 } from "@/api/base44Client";
 
 const API_BASE = "https://learn-le-connect.base44.app/api/apps/6a37f1517bf59551c5f4b6f9/functions";
@@ -66,6 +67,7 @@ export default function AdminInterface() {
   const [showIncome, setShowIncome] = useState(true);
   const [incomeDate, setIncomeDate] = useState(TODAY());
   const [incomeList, setIncomeList] = useState(null);
+  const [verifiedRefreshKey, setVerifiedRefreshKey] = useState(0);
   const [loadingIncome, setLoadingIncome] = useState(false);
   const [editingMsgId, setEditingMsgId] = useState(null);
   const [editDesc, setEditDesc] = useState("");
@@ -269,6 +271,7 @@ export default function AdminInterface() {
     }
     fetchContact(selectedDate, personType, showHandled, authToken);
     fetchIncome(incomeDate, authToken);
+    setVerifiedRefreshKey((k) => k + 1);
   }, [authToken, personType, selectedMail, selectedDate, showHandled, incomeDate, fetchMails, fetchTrace, fetchSms, fetchContact, fetchIncome]);
 
   // Save handling description for a contact message
@@ -666,6 +669,9 @@ export default function AdminInterface() {
           </div>
         ))}
       </div>
+
+      {/* Teachers list — /api/StudentsList/select_teachersList_util */}
+      <VerifiedTeachersList token={authToken} refreshKey={verifiedRefreshKey} />
     </div>
   );
 }

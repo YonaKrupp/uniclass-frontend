@@ -6,8 +6,10 @@ import toast from "react-hot-toast";
 import SubjectsFreeAllList from "@/components/SubjectsFreeAllList";
 import EasyPayslipPanel from "@/components/teacher/EasyPayslipPanel";
 import SubjectsRequiredGuide from "@/components/teacher/SubjectsRequiredGuide";
+import StudentCardDocument from "@/components/teacher/StudentCardDocument";
 import PageLogo from "@/components/PageLogo";
 import { ONBOARDING_RESTART_EVENT, restartOnboarding } from "@/lib/teacherOnboarding";
+import { compressImageToDataUrl } from "@/lib/imageToDataUrl";
 
 export default function TeacherProfile() {
   const userData = JSON.parse(localStorage.getItem("userData") || "{}");
@@ -25,8 +27,10 @@ export default function TeacherProfile() {
   const [aboutText, setAboutText] = useState("");
   const [savingAbout, setSavingAbout] = useState(false);
   const [editingHourly, setEditingHourly] = useState(false);
-  const [hourlyValue, setHourlyValue] = useState(80);
+  const [hourlyValue, setHourlyValue] = useState(75);
   const [savingHourly, setSavingHourly] = useState(false);
+  const [uploadingDocumentary, setUploadingDocumentary] = useState(false);
+  const [removingDocumentary, setRemovingDocumentary] = useState(false);
   const [draggingHourly, setDraggingHourly] = useState(false);
   // הגעה מהבאנר בדף הבית (?subjects=1) פותחת מיד את רשימת המקצועות להוספה
   const [showSubjectsFreeAll, setShowSubjectsFreeAll] = useState(
@@ -122,6 +126,22 @@ export default function TeacherProfile() {
     ? (rawPicture.startsWith("data:") ? rawPicture : `data:image/jpeg;base64,${rawPicture}`)
     : null;
 
+  // תעודת סטודנט/ית — מגיעה מה-API בשדה Gn02_verified_documentary.
+  // כשה-API מחזיר NULL (או "NULL") אין תעודה: הפרופיל נטען רגיל, בלי תמונה ובלי שגיאה.
+  const documentaryCandidates = [
+    profile?.Gn02_verified_documentary,
+    profile?.gn02_verified_documentary,
+    details?.Gn02_verified_documentary,
+    details?.gn02_verified_documentary,
+  ];
+  const rawVerifiedDocumentary =
+    documentaryCandidates.find((v) => typeof v === "string" && v.trim() && !/^(null|undefined)$/i.test(v.trim())) || "";
+  const verifiedDocumentarySrc = rawVerifiedDocumentary
+    ? (rawVerifiedDocumentary.startsWith("data:") || rawVerifiedDocumentary.startsWith("http")
+        ? rawVerifiedDocumentary
+        : `data:image/jpeg;base64,${rawVerifiedDocumentary}`)
+    : null;
+
   const ratings = profile?.ratings || profile?.Ratings || [];
   // המקצועות מוצגים לפי סדר א'-ב'
   const subjectLabel = (s) =>
@@ -174,7 +194,8 @@ export default function TeacherProfile() {
 
   // Detail entries excluding picture field
   const detailEntries = Object.entries(details).filter(([k]) =>
-    !["profilePicture", "ProfilePicture", "gn02_Seq", "gn02Seq", "gn02_seq"].includes(k)
+    !["profilePicture", "ProfilePicture", "gn02_Seq", "gn02Seq", "gn02_seq",
+      "Gn02_verified_documentary", "gn02_verified_documentary"].includes(k)
   );
   // If no nested details, fall back to top-level fields
   const swapFields = (entries, keyA, keyB) => {
@@ -192,7 +213,8 @@ export default function TeacherProfile() {
     : Object.entries(profile || {}).filter(([k]) =>
         !["_status", "_foundSeq", "_foundSeqKey", "ratings", "Ratings", "subjects", "Subjects", "upcomingLessons",
           "UpcomingLessons", "income", "Income", "details", "Details",
-          "profilePicture", "ProfilePicture", "gn02_Seq", "gn02Seq", "gn02_seq"].includes(k)
+          "profilePicture", "ProfilePicture", "gn02_Seq", "gn02Seq", "gn02_seq",
+          "Gn02_verified_documentary", "gn02_verified_documentary"].includes(k)
       );
   const displayDetails = [
     ...rawDetails.filter(([k]) => fieldOrder.includes(k)).sort(([a], [b]) => fieldOrder.indexOf(a) - fieldOrder.indexOf(b)),
@@ -396,6 +418,82 @@ export default function TeacherProfile() {
     }
   };
 
+  const handleUploadDocumentary = async (file) => {
+    if (!file) return;
+    setUploadingDocumentary(true);
+    setError("");
+    try {
+      const pictureData = await compressImageToDataUrl(file);
+      const res = await base44.functions.invoke("teacherProfileProxy", {
+        action: "set_documentary_picture",
+        teacherEmail: gn02Email,
+        pictureData,
+        token: authToken,
+      });
+      const data = res.data || {};
+      if (data._status === 401) {
+        setError("פג תוקף החיבור. התנתקו והתחברו מחדש.");
+        return;
+      }
+      if (data.error) {
+        setError(data.error);
+        return;
+      }
+      toast.success("התעודה הועלתה בהצלחה");
+      setProfile((prev) => prev ? { ...prev, Gn02_verified_documentary: pictureData } : prev);
+    } catch (err) {
+      setError("שגיאה בהעלאת תעודה: " + (err.message || ""));
+    } finally {
+      setUploadingDocumentary(false);
+    }
+  };
+
+  const handleRemoveDocumentary = async () => {
+    setRemovingDocumentary(true);
+    setError("");
+    try {
+      const res = await base44.functions.invoke("teacherProfileProxy", {
+        action: "set_documentary_picture",
+        teacherEmail: gn02Email,
+        pictureData: null,
+        token: authToken,
+      });
+      const data = res.data || {};
+      if (data._status === 401) {
+        const msg = "פג תוקף החיבור. התנתקו והתחברו מחדש.";
+        setError(msg);
+        toast.error(msg);
+        return;
+      }
+      if (data.error) {
+        setError(data.error);
+        toast.error("שגיאה במחיקת תעודה: " + data.error);
+        return;
+      }
+      toast.success("התעודה נמחקה");
+      // ניקוי כל מקורות התעודה (גם בתוך details) כדי שהתצוגה תתעדכן מיד
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const clearDoc = (obj) => (obj && typeof obj === "object"
+          ? { ...obj, gn02_verified_documentary: null, Gn02_verified_documentary: null }
+          : obj);
+        return {
+          ...prev,
+          gn02_verified_documentary: null,
+          Gn02_verified_documentary: null,
+          details: clearDoc(prev.details),
+          Details: clearDoc(prev.Details),
+        };
+      });
+    } catch (err) {
+      const msg = "שגיאה במחיקת תעודה: " + (err.message || "");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setRemovingDocumentary(false);
+    }
+  };
+
   const handleSaveAbout = async () => {
     setSavingAbout(true);
     setError("");
@@ -592,7 +690,7 @@ export default function TeacherProfile() {
                   ) : key === "gn02_hourlyPayment" && editingHourly ? (
                     <div className="flex-1 space-y-3 select-text">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs text-muted-foreground font-body">80 ₪</span>
+                        <span className="text-xs text-muted-foreground font-body">60 ₪</span>
                         <span className="text-lg font-heading font-bold text-primary">{hourlyValue} ₪</span>
                         <span className="text-xs text-muted-foreground font-body">150 ₪</span>
                       </div>
@@ -600,7 +698,7 @@ export default function TeacherProfile() {
                         {draggingHourly && (
                           <div
                             className="absolute bottom-full mb-1 z-10 -translate-x-1/2 whitespace-nowrap rounded-lg bg-foreground px-2 py-1 text-[11px] font-body text-background shadow-md pointer-events-none"
-                            style={{ left: `${(1 - (hourlyValue - 80) / 70) * 100}%` }}
+                            style={{ left: `${(1 - (hourlyValue - 60) / 90) * 100}%` }}
                             role="status"
                           >
                             לתלמיד יוצג {(hourlyValue * 1.18 * 1.15).toFixed(2)} ₪
@@ -608,7 +706,7 @@ export default function TeacherProfile() {
                         )}
                         <input
                           type="range"
-                          min={80}
+                          min={60}
                           max={150}
                           step={5}
                           value={hourlyValue}
@@ -623,7 +721,7 @@ export default function TeacherProfile() {
                         />
                       </div>
                       <p className="text-[11px] font-body text-muted-foreground leading-relaxed">
-                        המחיר לתלמיד יכלול תוספת של מע"מ (18%) והוצאות האתר. הפער בין הסכום שתקבלו למחיר שיוצג לתלמיד נובע מתוספת מע"מ ועמלת האתר.
+                        המחיר לתלמיד יכלול תוספת של מע"מ (18%) והוצאות האתר. הפער בין הסכום שתקבלו למחיר שיוצג לתלמיד נובע מתוספת מע"מ ועמלת האתר. שימו לב: הסכום שתקבלו הוא לפני עמלת איזי תלוש, הנגבית בנפרד.
                       </p>
                       <div className="flex gap-2">
                         <button
@@ -667,9 +765,9 @@ export default function TeacherProfile() {
                     <button
                       type="button"
                       onClick={() => {
-                        const current = parseInt(String(value ?? "80"), 10);
-                        let clamped = isNaN(current) ? 80 : current;
-                        clamped = Math.max(80, Math.min(150, Math.round(clamped / 5) * 5));
+                        const current = parseInt(String(value ?? "75"), 10);
+                        let clamped = isNaN(current) ? 75 : current;
+                        clamped = Math.max(60, Math.min(150, Math.round(clamped / 5) * 5));
                         setHourlyValue(clamped);
                         setEditingHourly(true);
                       }}
@@ -682,6 +780,16 @@ export default function TeacherProfile() {
                   )}
                 </div>
               ))}
+            </div>
+
+            <div className="md:col-start-2">
+              <StudentCardDocument
+                src={verifiedDocumentarySrc}
+                onUpload={handleUploadDocumentary}
+                onRemove={handleRemoveDocumentary}
+                uploading={uploadingDocumentary}
+                removing={removingDocumentary}
+              />
             </div>
 
             <div className="md:col-span-2">

@@ -16,7 +16,7 @@ const CONTACT_LIMIT = { max: 5, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000
 Deno.serve(async (req) => {
   try {
     const body = await req.json();
-    const { action, p_1Student_2Teacher, p_Today_yyyyMMdd, p_mail, p_show_0New_1handeld, p_msgId, p_handelDescription, SubjectText, MessageText, token } = body;
+    const { action, p_1Student_2Teacher, p_Today_yyyyMMdd, p_mail, p_show_0New_1handeld, p_msgId, p_handelDescription, SubjectText, MessageText, teacherEmail, token } = body;
 
     if (!action) return Response.json({ error: 'חסר action' }, { status: 400 });
 
@@ -116,6 +116,20 @@ Deno.serve(async (req) => {
           p_gn11_msg_id: Number(p_msgId),
           p_desc: p_handelDescription ?? '',
         }),
+      });
+    } else if (action === 'teachersListUtil') {
+      const url = `${base}/StudentsList/select_teachersList_util`;
+      console.log('[adminInterfaceProxy] teachersListUtil GET:', url);
+      apiRes = await fetch(url, { method: 'GET', headers });
+    } else if (action === 'setTeacherVerified') {
+      const targetEmail = String(teacherEmail ?? '').trim();
+      if (!targetEmail) return Response.json({ error: 'חסר אימייל מורה' }, { status: 400 });
+      const url = `${base}/Student/set_teacher_verified`;
+      console.log('[adminInterfaceProxy] setTeacherVerified POST:', targetEmail);
+      apiRes = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ P_teacher_email: targetEmail }),
       });
     } else if (action === 'teacherIncome') {
       const url = `${base}/TeacherProfile/select_teacherIncome_Full_month?targetDate=${encodeURIComponent(p_Today_yyyyMMdd)}&teacherEmail=${encodeURIComponent(p_mail ?? '')}`;

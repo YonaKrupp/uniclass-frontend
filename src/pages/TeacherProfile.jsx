@@ -701,7 +701,7 @@ export default function TeacherProfile() {
                             style={{ left: `${(1 - (hourlyValue - 60) / 90) * 100}%` }}
                             role="status"
                           >
-                            לתלמיד יוצג {(hourlyValue * 1.18 * 1.15).toFixed(2)} ₪
+                            לתלמיד יוצג {(hourlyValue * 1.18 * 1.05).toFixed(2)} ₪
                           </div>
                         )}
                         <input

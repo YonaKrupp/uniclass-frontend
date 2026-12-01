@@ -27,7 +27,7 @@ export default function PriceStep({ value, onChange }) {
         <div className="flex items-center justify-between border-t border-border pt-2.5">
           <span className="text-xs font-body text-muted-foreground">לתלמיד יוצג</span>
           <span className="text-base font-heading font-bold text-foreground">
-            {(value * 1.18 * 1.15).toFixed(2)} ₪
+            {(value * 1.18 * 1.05).toFixed(2)} ₪
           </span>
         </div>
       </div>
